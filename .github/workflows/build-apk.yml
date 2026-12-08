@@ -274,10 +274,6 @@ jobs:
                           databaseEnabled = true
                           mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                       }
-                      CookieManager.getInstance().apply {
-                          setAcceptCookie(true)
-                          setAcceptThirdPartyCookies(this@apply, true)
-                      }
                       webViewClient = object : WebViewClient() {
                           override fun onPageFinished(view: WebView, url: String?) {
                               super.onPageFinished(view, url)
@@ -302,7 +298,10 @@ jobs:
                       }
                       webChromeClient = WebChromeClient()
                   }
-
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(qrWebView, true)
+                    }
                   qrOverlay.addView(topBar, LinearLayout.LayoutParams(
                       LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                   ))
