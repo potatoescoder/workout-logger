@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Workout Logger</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #000000;
+      color: #e4e4e7;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    .panel {
+      background: #09090b;
+      border: 1px solid #27272a;
+    }
+    .input-min {
+      background: #000000;
+      border: 1px solid #27272a;
+      color: #fafafa;
+      transition: border-color 0.12s ease;
+    }
+    .input-min:focus {
+      outline: none;
+      border-color: #a1a1aa;
+    }
+    .drag-handle {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .chart-pan-area {
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-14 md:pb-6 text-xs">
+
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 bg-black/95 backdrop-blur border-b border-zinc-800">
+    <div class="max-w-2xl mx-auto px-3 h-10 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-xs font-bold tracking-tight text-white">WORKOUT LOGGER</span>
+      </div>
+
+      <!-- Desktop Nav -->
+      <nav class="hidden md:flex items-center gap-1">
+        <button data-nav="log" class="nav-btn px-2.5 py-1 rounded text-[11px] font-medium transition">Workout</button>
+        <button data-nav="history" class="nav-btn px-2.5 py-1 rounded text-[11px] font-medium transition">History</button>
+        <button data-nav="progress" class="nav-btn px-2.5 py-1 rounded text-[11px] font-medium transition">Progress</button>
+        <button data-nav="edit" class="nav-btn px-2.5 py-1 rounded text-[11px] font-medium transition">Edit</button>
+        <button data-nav="notes" class="nav-btn px-2.5 py-1 rounded text-[11px] font-medium transition">Notes</button>
+      </nav>
+
+      <button id="open-paste-btn" class="px-2 py-1 rounded bg-zinc-900 hover:bg-zinc-800 text-[11px] font-medium text-zinc-300 border border-zinc-800 flex items-center gap-1 transition">
+        <i data-lucide="clipboard-paste" class="w-3 h-3 text-zinc-400"></i>
+        <span>Paste</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-2xl mx-auto px-2.5 pt-2 space-y-2">
+
+    <!-- VIEW: WORKOUT LOGGER -->
+    <section id="view-log" class="space-y-2">
+      <!-- Combo Selector + Date -->
+      <div class="panel rounded-lg p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5">
+          <div id="combo-pills" class="flex flex-wrap gap-1.5 flex-1"></div>
+          <input type="date" id="workout-date" class="input-min rounded px-2 py-1.5 text-[11px] mono shrink-0" />
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-zinc-500 px-0.5">
+          <span>Pre-filled: <span class="text-zinc-300">cur</span> else <span class="text-zinc-300">PR</span> • <code class="mono text-zinc-300">55 x7?</code>, <code class="mono text-zinc-300">5??</code>, <code class="mono text-zinc-300">95</code></span>
+          <button id="match-all-btn" class="text-zinc-300 hover:text-white underline shrink-0 ml-2">Reset cur/PR</button>
+        </div>
+        <div id="workout-live-summary" class="flex items-center gap-2.5 text-[11px] mono px-0.5 pt-1 border-t border-zinc-800/80"></div>
+      </div>
+
+      <!-- Dense Exercise Rows -->
+      <div id="exercise-list" class="panel rounded-lg divide-y divide-zinc-800/80"></div>
+
+      <!-- Save Bar -->
+      <div class="panel rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+        <div class="text-[11px] text-zinc-400 mono">
+          <span id="filled-count" class="text-white font-semibold">0</span>/<span id="total-count">0</span> ready
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="clear-inputs-btn" class="px-2.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-400 transition">
+            Clear
+          </button>
+          <button id="save-workout-btn" class="px-4 py-1.5 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            <span>Save Workout</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: HISTORY -->
+    <section id="view-history" class="hidden space-y-2">
+      <div class="panel rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xs font-semibold text-zinc-200">History</span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+            <input type="checkbox" id="history-collapse-toggle" class="sr-only peer" />
+            <span class="w-7 h-4 bg-zinc-800 border border-zinc-700 rounded-full relative transition-colors peer-checked:bg-zinc-100 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-2.5 after:h-2.5 after:rounded-full after:bg-zinc-400 after:transition-transform peer-checked:after:translate-x-3 peer-checked:after:bg-black"></span>
+            <span class="text-[10px] text-zinc-400">Collapse</span>
+          </label>
+        </div>
+        <div id="history-filters" class="flex flex-wrap items-center gap-1"></div>
+      </div>
+
+      <div id="history-list" class="space-y-2"></div>
+    </section>
+
+    <!-- VIEW: PROGRESS (ALL EXERCISES IN COMBO AT ONCE, S23 NO-SCROLL GRID) -->
+    <section id="view-progress" class="hidden space-y-1.5">
+      <div class="panel rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-[11px] font-semibold text-zinc-200">Progress</span>
+          <label class="flex items-center gap-1 text-[10px] text-zinc-500">
+            <span>Max</span>
+            <select id="small-chart-limit" class="input-min rounded px-1.5 py-0.5 text-[10px] mono text-zinc-200">
+              <option value="3">3</option>
+              <option value="5">5</option>
+              <option value="8">8</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+              <option value="30">30</option>
+            </select>
+          </label>
+        </div>
+        <div id="progress-combo-pills" class="flex flex-wrap items-center gap-1 shrink-0"></div>
+      </div>
+
+      <div id="progress-charts-grid" class="grid grid-cols-2 gap-1.5"></div>
+    </section>
+
+    <!-- VIEW: EDIT (ALL COMBOS AT ONCE, RENAME COMBO, ADD COMBO, DRAG WORKOUTS ACROSS COMBOS) -->
+    <section id="view-edit" class="hidden space-y-2">
+      <div class="panel rounded-lg p-2 flex items-center gap-1.5">
+        <input type="text" id="new-combo-name" placeholder="New combo name..." class="input-min flex-1 rounded px-2.5 py-1.5 text-xs" />
+        <button id="add-combo-btn" class="px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold shrink-0 transition">
+          Add Combo
+        </button>
+      </div>
+
+      <div id="edit-combos-container" class="space-y-2"></div>
+    </section>
+
+    <!-- VIEW: NOTES & BACKUP -->
+    <section id="view-notes" class="hidden space-y-2">
+      <div class="panel rounded-lg p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold text-zinc-200">Current Note</h2>
+          <button id="copy-note-btn" class="px-2.5 py-1 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold flex items-center gap-1 transition">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Copy</span>
+          </button>
+        </div>
+        <pre id="note-preview" class="bg-black border border-zinc-800 rounded p-2.5 text-[11px] mono text-zinc-300 whitespace-pre-wrap overflow-x-auto leading-snug"></pre>
+      </div>
+
+      <div class="panel rounded-lg p-3 space-y-2">
+        <h2 class="text-xs font-semibold text-zinc-200">Local Backup</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="export-json-btn" class="px-2.5 py-2 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-zinc-400"></i>
+            <span>Export</span>
+          </button>
+          <label class="px-2.5 py-2 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer transition">
+            <i data-lucide="upload" class="w-3.5 h-3.5 text-zinc-400"></i>
+            <span>Import</span>
+            <input type="file" id="import-json-input" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+        <div class="pt-1 flex justify-end">
+          <button id="reset-defaults-btn" class="text-[10px] text-zinc-500 hover:text-rose-400 underline">
+            Reset to initial F/G/H notes
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation (5 tabs) -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-black/95 backdrop-blur border-t border-zinc-800">
+    <div class="grid grid-cols-5 h-12">
+      <button data-nav="log" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium">
+        <i data-lucide="dumbbell" class="w-4 h-4"></i>
+        <span>Workout</span>
+      </button>
+      <button data-nav="history" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium">
+        <i data-lucide="history" class="w-4 h-4"></i>
+        <span>History</span>
+      </button>
+      <button data-nav="progress" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium">
+        <i data-lucide="trending-up" class="w-4 h-4"></i>
+        <span>Progress</span>
+      </button>
+      <button data-nav="edit" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium">
+        <i data-lucide="list-ordered" class="w-4 h-4"></i>
+        <span>Edit</span>
+      </button>
+      <button data-nav="notes" class="nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium">
+        <i data-lucide="file-text" class="w-4 h-4"></i>
+        <span>Notes</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Expanded Chart Modal -->
+  <div id="expand-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="panel w-full sm:max-w-lg rounded-t-lg sm:rounded-lg p-3 space-y-2 border-t sm:border border-zinc-800 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="expand-title" class="text-xs font-bold text-white truncate">Exercise</h3>
+          <p id="expand-subtitle" class="text-[10px] mono text-zinc-400"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <label class="flex items-center gap-1 text-[10px] text-zinc-500">
+            <span>View</span>
+            <select id="expanded-chart-limit" class="input-min rounded px-1.5 py-0.5 text-[10px] mono text-zinc-200">
+              <option value="3">3</option>
+              <option value="5">5</option>
+              <option value="8">8</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+              <option value="30">30</option>
+              <option value="50">50</option>
+            </select>
+          </label>
+          <button id="close-expand-btn" class="p-1 rounded text-zinc-500 hover:text-zinc-200">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-[10px] mono text-zinc-500 px-0.5">
+        <span id="expand-window-info">Swipe chart left/right</span>
+        <div class="flex items-center gap-1">
+          <button id="pan-older-btn" class="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30">&lsaquo;</button>
+          <button id="pan-newer-btn" class="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30">&rsaquo;</button>
+          <button id="pan-latest-btn" class="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 disabled:opacity-30">Latest</button>
+        </div>
+      </div>
+
+      <div id="expanded-chart-pan" class="chart-pan-area relative h-56 w-full bg-black border border-zinc-900 rounded p-2 cursor-grab active:cursor-grabbing">
+        <canvas id="expanded-chart-canvas"></canvas>
+      </div>
+
+      <div id="expand-log-list" class="space-y-1 overflow-y-auto max-h-40 pr-0.5"></div>
+    </div>
+  </div>
+
+  <!-- Paste Note Modal -->
+  <div id="paste-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="panel w-full sm:max-w-md rounded-t-lg sm:rounded-lg p-3 space-y-2.5 border-t sm:border border-zinc-800">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-semibold text-white">Paste Workout Note</h3>
+          <p class="text-[10px] text-zinc-500">e.g. <code class="mono text-zinc-300">Seated chess press = 55kg x6</code></p>
+        </div>
+        <button id="close-paste-btn" class="p-1 rounded text-zinc-500 hover:text-zinc-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <textarea id="paste-textarea" rows="7" class="input-min w-full rounded p-2.5 text-[11px] mono" placeholder="F combination&#10;Seated chess press = 55kg x6&#10;Standing lateral raise = 47kg x11&#10;Dead hang = 95"></textarea>
+      <div class="flex items-center justify-end gap-1.5">
+        <button id="cancel-paste-btn" class="px-3 py-1.5 rounded bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-300">Cancel</button>
+        <button id="apply-paste-btn" class="px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold">Parse</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="panel w-full max-w-xs rounded-lg p-3.5 space-y-2.5 border border-zinc-800">
+      <h3 id="confirm-title" class="text-xs font-semibold text-white">Confirm</h3>
+      <p id="confirm-msg" class="text-[11px] text-zinc-400 leading-relaxed"></p>
+      <div class="flex items-center justify-end gap-1.5 pt-1">
+        <button id="confirm-cancel-btn" class="px-3 py-1.5 rounded bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-300">Cancel</button>
+        <button id="confirm-ok-btn" class="px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-11 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded bg-zinc-900 border border-zinc-700 text-[11px] font-medium text-zinc-100 flex items-center gap-1.5 shadow-lg">
+    <span id="toast-icon"></span>
+    <span id="toast-text"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'workout_logger_v2';
+
+    function getDefaultState() {
+      return {
+        selectedCombo: 'H',
+        progressCombo: 'F',
+        activeView: 'log',
+        historyFilter: 'ALL',
+        historyCollapsed: false,
+        smallChartLimit: 8,
+        expandedChartLimit: 15,
+        comboOrder: ['F', 'G', 'H'],
+        combos: {
+          F: {
+            id: 'F',
+            name: 'F combination',
+            exercises: [
+              { id: 'f_chess', name: 'Seated chess press', type: 'weight', pr: { weight: 55, reps: 7, qCount: 0 }, cur: { weight: 55, reps: 5, qCount: 0 } },
+              { id: 'f_latraise', name: 'Standing lateral raise', type: 'weight', pr: { weight: 47, reps: 11, qCount: 0 }, cur: null },
+              { id: 'f_legpress', name: 'Leg press', type: 'weight', pr: { weight: 117, reps: 6, qCount: 0 }, cur: null },
+              { id: 'f_calf', name: 'Calf raise', type: 'weight', pr: { weight: 140, reps: 22, qCount: 0 }, cur: null },
+              { id: 'f_row', name: 'Seated Row', type: 'weight', pr: { weight: 78, reps: 8, qCount: 2 }, cur: { weight: 70, reps: 8, qCount: 0 } },
+              { id: 'f_hang', name: 'Dead hang', type: 'time', pr: { seconds: 93, qCount: 0 }, cur: null }
+            ]
+          },
+          G: {
+            id: 'G',
+            name: 'G combination',
+            exercises: [
+              { id: 'g_pullup', name: 'Assisted Pull Up', type: 'weight', pr: { weight: 40, reps: 7, qCount: 1 }, cur: null },
+              { id: 'g_legcurl', name: 'Leg curl', type: 'weight', pr: { weight: 85, reps: 6, qCount: 0 }, cur: null },
+              { id: 'g_shoulder', name: 'Shoulder press', type: 'weight', pr: { weight: 32, reps: 5, qCount: 0 }, cur: null },
+              { id: 'g_dip', name: 'Seated dip', type: 'weight', pr: { weight: 47, reps: 9, qCount: 0 }, cur: null },
+              { id: 'g_reardelt', name: 'Rear Delt', type: 'weight', pr: { weight: 40, reps: 10, qCount: 0 }, cur: { weight: 40, reps: 8, qCount: 0 } },
+              { id: 'g_pecfly', name: 'Pec Fly', type: 'weight', pr: { weight: 55, reps: 6, qCount: 0 }, cur: { weight: 47, reps: 7, qCount: 0 } }
+            ]
+          },
+          H: {
+            id: 'H',
+            name: 'H combination',
+            exercises: [
+              { id: 'h_latpull', name: 'Lat Pulldown', type: 'weight', pr: { weight: 70, reps: 4, qCount: 0 }, cur: { weight: 62, reps: 7, qCount: 1 } },
+              { id: 'h_legext', name: 'Leg extension', type: 'weight', pr: { weight: 100, reps: 7, qCount: 0 }, cur: null },
+              { id: 'h_tricep', name: 'Tricep rope pushdown', type: 'weight', pr: { weight: 72, reps: 6, qCount: 0 }, cur: null },
+              { id: 'h_outer', name: 'Outer thigh', type: 'weight', pr: { weight: 100, reps: 24, qCount: 0 }, cur: null },
+              { id: 'h_inner', name: 'Inner thigh', type: 'weight', pr: { weight: 100, reps: 9, qCount: 0 }, cur: null },
+              { id: 'h_curl', name: 'Arm curl', type: 'weight', pr: { weight: 55, reps: 6, qCount: 0 }, cur: { weight: 47, reps: 8, qCount: 0 } }
+            ]
+          }
+        },
+        draftInputs: {},
+        history: [
+          {
+            id: 'ws_init_2026_11_20_G',
+            date: '2026-11-20',
+            timestamp: '2026-11-20T12:00:00.000Z',
+            comboId: 'G',
+            comboName: 'G combination',
+            items: [
+              { exerciseId: 'g_pullup', exerciseName: 'Assisted Pull Up', type: 'weight', set: { weight: 40, reps: 7, qCount: 1 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'g_legcurl', exerciseName: 'Leg curl', type: 'weight', set: { weight: 85, reps: 6, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'g_shoulder', exerciseName: 'Shoulder press', type: 'weight', set: { weight: 32, reps: 5, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'g_dip', exerciseName: 'Seated dip', type: 'weight', set: { weight: 47, reps: 9, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'g_reardelt', exerciseName: 'Rear Delt', type: 'weight', set: { weight: 40, reps: 8, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'g_pecfly', exerciseName: 'Pec Fly', type: 'weight', set: { weight: 47, reps: 7, qCount: 0 }, outcome: 'baseline', trend: 'eq' }
+            ]
+          },
+          {
+            id: 'ws_init_2026_11_19_F',
+            date: '2026-11-19',
+            timestamp: '2026-11-19T12:00:00.000Z',
+            comboId: 'F',
+            comboName: 'F combination',
+            items: [
+              { exerciseId: 'f_chess', exerciseName: 'Seated chess press', type: 'weight', set: { weight: 55, reps: 5, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'f_latraise', exerciseName: 'Standing lateral raise', type: 'weight', set: { weight: 47, reps: 11, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'f_legpress', exerciseName: 'Leg press', type: 'weight', set: { weight: 117, reps: 6, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'f_calf', exerciseName: 'Calf raise', type: 'weight', set: { weight: 140, reps: 22, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'f_row', exerciseName: 'Seated Row', type: 'weight', set: { weight: 70, reps: 8, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'f_hang', exerciseName: 'Dead hang', type: 'time', set: { seconds: 93, qCount: 0 }, outcome: 'baseline', trend: 'eq' }
+            ]
+          },
+          {
+            id: 'ws_init_2026_11_18_H',
+            date: '2026-11-18',
+            timestamp: '2026-11-18T12:00:00.000Z',
+            comboId: 'H',
+            comboName: 'H combination',
+            items: [
+              { exerciseId: 'h_latpull', exerciseName: 'Lat Pulldown', type: 'weight', set: { weight: 62, reps: 7, qCount: 1 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'h_legext', exerciseName: 'Leg extension', type: 'weight', set: { weight: 100, reps: 7, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'h_tricep', exerciseName: 'Tricep rope pushdown', type: 'weight', set: { weight: 72, reps: 6, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'h_outer', exerciseName: 'Outer thigh', type: 'weight', set: { weight: 100, reps: 24, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'h_inner', exerciseName: 'Inner thigh', type: 'weight', set: { weight: 100, reps: 9, qCount: 0 }, outcome: 'baseline', trend: 'eq' },
+              { exerciseId: 'h_curl', exerciseName: 'Arm curl', type: 'weight', set: { weight: 47, reps: 8, qCount: 0 }, outcome: 'baseline', trend: 'eq' }
+            ]
+          }
+        ]
+      };
+    }
+
+    function getComboIds() {
+      if (Array.isArray(state.comboOrder)) {
+        const valid = state.comboOrder.filter(id => state.combos[id]);
+        Object.keys(state.combos).forEach(id => {
+          if (!valid.includes(id)) valid.push(id);
+        });
+        state.comboOrder = valid;
+        return valid;
+      }
+      return Object.keys(state.combos);
+    }
+
+    function comboShortLabel(combo) {
+      if (!combo) return '';
+      const stripped = combo.name.replace(/\s*combination$/i, '').trim();
+      return stripped || combo.id;
+    }
+
+    function pickOldestCombo() {
+      const ids = getComboIds();
+      if (ids.length === 0) return null;
+      let oldestId = ids[0];
+      let oldestKey = '9999-99-99|9999';
+      for (const id of ids) {
+        const last = state.history.find(h => h.comboId === id);
+        if (!last) return id; // never done -> highest priority
+        const key = `${last.date}|${last.timestamp || ''}`;
+        if (key < oldestKey) {
+          oldestKey = key;
+          oldestId = id;
+        }
+      }
+      return oldestId;
+    }
+
+    function pickDefaultProgressCombo() {
+      const today = todayISO();
+      const todaySession = state.history.find(h => h.date === today);
+      if (todaySession && state.combos[todaySession.comboId]) {
+        return todaySession.comboId;
+      }
+      return pickOldestCombo() || 'ALL';
+    }
+
+    function ensureBasePrFields(st) {
+      const defaults = getDefaultState();
+      const defMap = {};
+      Object.values(defaults.combos).forEach(c => {
+        c.exercises.forEach(e => { defMap[e.id] = e; });
+      });
+      Object.values(st.combos || {}).forEach(c => {
+        (c.exercises || []).forEach(ex => {
+          if (!Object.prototype.hasOwnProperty.call(ex, 'basePr')) {
+            ex.basePr = defMap[ex.id] ? (defMap[ex.id].pr ? { ...defMap[ex.id].pr } : null) : null;
+          }
+          if (!Object.prototype.hasOwnProperty.call(ex, 'baseCur')) {
+            ex.baseCur = defMap[ex.id] ? (defMap[ex.id].cur ? { ...defMap[ex.id].cur } : null) : null;
+          }
+        });
+      });
+    }
+
+    function recalculateAllFromHistory() {
+      ensureBasePrFields(state);
+      const exMap = {};
+      Object.values(state.combos).forEach(c => {
+        c.exercises.forEach(ex => {
+          ex.pr = ex.basePr ? { ...ex.basePr } : null;
+          ex.cur = null;
+          exMap[ex.id] = ex;
+        });
+      });
+
+      const seenInHistory = new Set();
+      // Replay chronologically (state.history is newest-first)
+      for (let i = state.history.length - 1; i >= 0; i--) {
+        const session = state.history[i];
+        (session.items || []).forEach(item => {
+          const ex = exMap[item.exerciseId];
+          if (!ex) return;
+          seenInHistory.add(ex.id);
+          const isBaseline = session.id && session.id.startsWith('ws_init_2026_11_');
+          if (!ex.pr || compareSets(ex.type, item.set, ex.pr) > 0) {
+            ex.pr = { ...item.set };
+            ex.cur = null;
+            item.outcome = isBaseline ? 'baseline' : 'pr';
+          } else if (compareSets(ex.type, item.set, ex.pr) === 0) {
+            ex.cur = null;
+            item.outcome = isBaseline ? 'baseline' : 'matched';
+          } else {
+            ex.cur = { ...item.set };
+            item.outcome = isBaseline ? 'baseline' : 'cur';
+          }
+        });
+      }
+
+      // If an exercise has 0 history records, restore its initial default cur (if any)
+      Object.values(exMap).forEach(ex => {
+        if (!seenInHistory.has(ex.id) && ex.baseCur) {
+          ex.cur = { ...ex.baseCur };
+        }
+      });
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('workout_logger_v1');
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.combos) return getDefaultState();
+        if (!Array.isArray(parsed.comboOrder)) parsed.comboOrder = Object.keys(parsed.combos);
+        if (!parsed.progressCombo || (parsed.progressCombo !== 'ALL' && !parsed.combos[parsed.progressCombo])) parsed.progressCombo = parsed.comboOrder[0] || 'F';
+        if (typeof parsed.historyCollapsed !== 'boolean') parsed.historyCollapsed = false;
+        if (!parsed.smallChartLimit) parsed.smallChartLimit = 8;
+        if (!parsed.expandedChartLimit || parsed.expandedChartLimit === 'ALL') parsed.expandedChartLimit = 15;
+        parsed.expandedChartLimit = parseInt(parsed.expandedChartLimit, 10) || 15;
+        if (!Array.isArray(parsed.history) || parsed.history.length === 0) {
+          parsed.history = getDefaultState().history;
+        } else {
+          parsed.history.forEach(h => {
+            if (h.id && h.id.startsWith('ws_init_2026_11_') && Array.isArray(h.items)) {
+              h.items.forEach(it => { it.outcome = 'baseline'; it.trend = 'eq'; });
+            }
+          });
+        }
+        ensureBasePrFields(parsed);
+        return parsed;
+      } catch (e) {
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    let state = loadState();
+    recalculateAllFromHistory();
+    // Always default to the oldest combo not done yet on load
+    const autoCombo = pickOldestCombo();
+    if (autoCombo) state.selectedCombo = autoCombo;
+    state.progressCombo = pickDefaultProgressCombo();
+
+    let progressCharts = [];
+    let expandedChartInstance = null;
+    let expandedExerciseId = null;
+    let expandedPanOffset = 0;
+    let confirmCallback = null;
+
+    function todayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toast-icon');
+      const text = document.getElementById('toast-text');
+      const colors = {
+        success: '<span class="text-emerald-400">●</span>',
+        pr: '<span class="text-amber-400">★</span>',
+        error: '<span class="text-rose-400">●</span>',
+        info: '<span class="text-zinc-400">●</span>'
+      };
+      icon.innerHTML = colors[type] || colors.info;
+      text.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function openConfirm(title, msg, onOk, okLabel = 'Confirm', danger = false) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      okBtn.textContent = okLabel;
+      okBtn.className = danger
+        ? 'px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold'
+        : 'px-3 py-1.5 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold';
+      confirmCallback = onOk;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      confirmCallback = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function qSuffix(setObj) {
+      if (!setObj) return '';
+      const q = setObj.qCount || 0;
+      return q === 1 ? '?' : (q >= 2 ? '??' : '');
+    }
+
+    function effectiveReps(setObj) {
+      if (!setObj) return 0;
+      const q = setObj.qCount || 0;
+      if (q === 1) return setObj.reps - 0.5;
+      if (q >= 2) return setObj.reps - 0.75;
+      return setObj.reps;
+    }
+
+    // Step size for reaching rep r from r-1:
+    // 1.0 up to 12, then tapering: 13->0.9, 14->0.8 ... 21->0.1, 22->0.09 ... 30->0.01, 31->0.009...
+    function repStepSize(r) {
+      if (r <= 12) return 1.0;
+      const k = r - 12;
+      const group = Math.floor((k - 1) / 9);
+      const pos = ((k - 1) % 9) + 1;
+      return (10 - pos) * Math.pow(10, -(group + 1));
+    }
+
+    function buildOrdinalScale(ex, setsList) {
+      if (ex.type === 'time') return null;
+      const valid = setsList.filter(st => st && st.weight != null && st.reps != null);
+      if (valid.length === 0) return null;
+
+      // Collect unique (weight, reps) pairs; if only 1 weight and 1 rep, pad +-1 rep for clean axis
+      const pairMap = new Map();
+      valid.forEach(st => {
+        pairMap.set(`${st.weight}|${st.reps}`, { weight: st.weight, reps: st.reps });
+      });
+
+      const weightsSet = new Set(valid.map(st => st.weight));
+      if (weightsSet.size === 1) {
+        const w = valid[0].weight;
+        const reps = valid.map(st => st.reps);
+        const minR = Math.min(...reps);
+        const maxR = Math.max(...reps);
+        if (minR === maxR) {
+          if (minR > 1) pairMap.set(`${w}|${minR - 1}`, { weight: w, reps: minR - 1 });
+          pairMap.set(`${w}|${maxR + 1}`, { weight: w, reps: maxR + 1 });
+        } else if (maxR - minR <= 6) {
+          for (let r = minR; r <= maxR; r++) {
+            pairMap.set(`${w}|${r}`, { weight: w, reps: r });
+          }
+        }
+      }
+
+      const pairs = Array.from(pairMap.values()).sort((a, b) =>
+        a.weight !== b.weight ? a.weight - b.weight : a.reps - b.reps
+      );
+
+      const yByKey = new Map();
+      const tickEntries = [];
+      let curY = 0;
+      for (let i = 0; i < pairs.length; i++) {
+        if (i > 0) {
+          const prev = pairs[i - 1];
+          const curr = pairs[i];
+          if (curr.weight === prev.weight) {
+            for (let r = prev.reps + 1; r <= curr.reps; r++) {
+              curY += repStepSize(r);
+            }
+          } else {
+            curY += Math.max(0.33, (curr.weight - prev.weight) / 3.0);
+          }
+        }
+        const yVal = Number(curY.toFixed(6));
+        yByKey.set(`${pairs[i].weight}|${pairs[i].reps}`, yVal);
+        tickEntries.push({ value: yVal, label: `${pairs[i].weight}x${pairs[i].reps}` });
+      }
+      return { yByKey, tickEntries };
+    }
+
+    function progressionScore(ex, setObj, scaleObj) {
+      if (!setObj) return 0;
+      if (ex.type === 'time') return setObj.seconds;
+      if (!scaleObj) return setObj.weight;
+      const base = scaleObj.yByKey.get(`${setObj.weight}|${setObj.reps}`) ?? 0;
+      const q = setObj.qCount || 0;
+      const step = repStepSize(setObj.reps);
+      if (q === 1) return Number((base - 0.5 * step).toFixed(6));
+      if (q >= 2) return Number((base - 0.75 * step).toFixed(6));
+      return base;
+    }
+
+    function formatCompactSet(ex, setObj) {
+      if (!setObj) return '—';
+      if (ex.type === 'time') return `${setObj.seconds}${qSuffix(setObj)}`;
+      return `${setObj.weight}x${setObj.reps}${qSuffix(setObj)}`;
+    }
+
+    function formatYTick(ex, val, scaleObj) {
+      if (ex.type === 'time') return String(Math.round(val));
+      if (!scaleObj || scaleObj.tickEntries.length === 0) return String(Math.round(val));
+      let best = scaleObj.tickEntries[0];
+      let bestDist = Math.abs(val - best.value);
+      for (const t of scaleObj.tickEntries) {
+        const d = Math.abs(val - t.value);
+        if (d < bestDist) {
+          bestDist = d;
+          best = t;
+        }
+      }
+      return best.label;
+    }
+
+    function applyAlignedYTicks(axis, ex, dataPoints, scaleObj, maxTicks) {
+      if (ex.type === 'time' || !scaleObj || scaleObj.tickEntries.length === 0) return;
+      const minVal = Math.min(...dataPoints);
+      const maxVal = Math.max(...dataPoints);
+      let entries = scaleObj.tickEntries.filter(t => t.value >= minVal - 1e-6 && t.value <= maxVal + 1e-6);
+      if (entries.length < 2) entries = scaleObj.tickEntries;
+
+      let ticks = entries.map(t => ({ value: t.value }));
+      if (ticks.length > maxTicks) {
+        const picked = [];
+        for (let i = 0; i < maxTicks; i++) {
+          const idx = Math.round((i * (ticks.length - 1)) / (maxTicks - 1));
+          picked.push(ticks[idx]);
+        }
+        ticks = picked;
+      }
+      axis.ticks = ticks;
+      axis.min = Math.min(minVal, ticks[0].value);
+      axis.max = Math.max(maxVal, ticks[ticks.length - 1].value);
+    }
+
+    function formatSet(ex, setObj) {
+      if (!setObj) return '—';
+      if (ex.type === 'time') return `${setObj.seconds}s${qSuffix(setObj)}`;
+      return `${setObj.weight}kg×${setObj.reps}${qSuffix(setObj)}`;
+    }
+
+    function formatCurInline(ex, curObj) {
+      if (!curObj) return '';
+      if (ex.type === 'time') return `cur ${curObj.seconds}s${qSuffix(curObj)}`;
+      if (ex.pr && curObj.weight === ex.pr.weight) return `cur ${curObj.reps}${qSuffix(curObj)}`;
+      return `cur ${curObj.weight}×${curObj.reps}${qSuffix(curObj)}`;
+    }
+
+    function getDefaultInputValue(ex) {
+      const target = ex.cur || ex.pr;
+      if (!target) return '';
+      if (ex.type === 'time') return `${target.seconds}${qSuffix(target)}`;
+      return `${target.weight} x${target.reps}${qSuffix(target)}`;
+    }
+
+    function getEffectiveInputValue(ex) {
+      if (Object.prototype.hasOwnProperty.call(state.draftInputs, ex.id)) {
+        return state.draftInputs[ex.id];
+      }
+      return getDefaultInputValue(ex);
+    }
+
+    function parseEntry(raw, ex) {
+      const cleaned = (raw || '').trim();
+      if (!cleaned) return null;
+      const qMatch = cleaned.match(/\?+/);
+      const qCount = qMatch ? Math.min(qMatch[0].length, 2) : 0;
+      const s = cleaned.replace(/^cur\s+/i, '').replace(/\?+/g, '').trim();
+
+      if (ex.type === 'time') {
+        const m = s.match(/^(\d+(?:\.\d+)?)\s*s?$/i);
+        if (!m) return { error: 'Use e.g. 95' };
+        const sec = Math.round(Number(m[1]));
+        if (sec <= 0) return { error: 'Must be > 0' };
+        return { seconds: sec, qCount };
+      }
+
+      const mFull = s.match(/^(\d+(?:\.\d+)?)\s*(?:kg)?\s*[x×*\s]\s*(\d+)$/i);
+      if (mFull) {
+        const w = Number(mFull[1]);
+        const r = parseInt(mFull[2], 10);
+        if (w <= 0 || r <= 0) return { error: 'Must be > 0' };
+        return { weight: w, reps: r, qCount };
+      }
+
+      const mRepsOnly = s.match(/^x?(\d+)$/i);
+      if (mRepsOnly && ex.pr) {
+        const r = parseInt(mRepsOnly[1], 10);
+        if (r <= 0) return { error: 'Must be > 0' };
+        return { weight: ex.pr.weight, reps: r, qCount };
+      }
+
+      return { error: ex.pr ? 'Bad format' : 'Use e.g. 40 x8' };
+    }
+
+    function compareSets(type, a, b) {
+      if (!a || !b) return 0;
+      if (type === 'time') {
+        if (a.seconds > b.seconds) return 1;
+        if (a.seconds < b.seconds) return -1;
+        return 0;
+      }
+      if (a.weight > b.weight) return 1;
+      if (a.weight < b.weight) return -1;
+      const effA = effectiveReps(a);
+      const effB = effectiveReps(b);
+      if (effA > effB) return 1;
+      if (effA < effB) return -1;
+      return 0;
+    }
+
+    function evaluateAgainstPR(ex, entry) {
+      if (!ex.pr) return 'pr';
+      if (ex.type === 'time') {
+        if (entry.seconds > ex.pr.seconds) return 'pr';
+        if (entry.seconds === ex.pr.seconds) return 'matched';
+        return 'cur';
+      }
+      const newEff = effectiveReps(entry);
+      const prEff = effectiveReps(ex.pr);
+      if (entry.weight > ex.pr.weight) return 'pr';
+      if (entry.weight === ex.pr.weight && newEff > prEff) return 'pr';
+      if (entry.weight === ex.pr.weight && newEff === prEff) return 'matched';
+      return 'cur';
+    }
+
+    function renderStatusBadge(ex, parsed) {
+      if (!parsed) return '';
+      if (parsed.error) {
+        return `<span class="text-[10px] mono font-medium text-rose-400">${parsed.error}</span>`;
+      }
+      const evalRes = evaluateAgainstPR(ex, parsed);
+      if (evalRes === 'pr') {
+        return `<span class="text-[11px] mono font-semibold text-emerald-400">PR</span>`;
+      }
+      const lastBaseline = ex.cur || ex.pr;
+      const cmp = lastBaseline ? compareSets(ex.type, parsed, lastBaseline) : 0;
+      if (cmp > 0) {
+        return `<span class="text-[11px] mono font-semibold text-sky-400">↑</span>`;
+      }
+      if (cmp < 0) {
+        return `<span class="text-[11px] mono font-semibold text-rose-400">↓</span>`;
+      }
+      return `<span class="text-[11px] mono font-semibold text-white">=</span>`;
+    }
+
+    function renderNav() {
+      const views = ['log', 'history', 'progress', 'edit', 'notes'];
+      views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (v === state.activeView) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const target = btn.getAttribute('data-nav');
+        const active = target === state.activeView;
+        if (btn.closest('header')) {
+          btn.className = active
+            ? 'nav-btn px-2.5 py-1 rounded text-[11px] font-semibold bg-zinc-100 text-black transition'
+            : 'nav-btn px-2.5 py-1 rounded text-[11px] font-medium text-zinc-400 hover:text-zinc-100 transition';
+        } else {
+          btn.className = active
+            ? 'nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-white'
+            : 'nav-btn flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-zinc-500';
+        }
+      });
+
+      if (state.activeView === 'log') { renderComboPills(); renderExercises(); }
+      if (state.activeView === 'history') renderHistory();
+      if (state.activeView === 'progress') renderProgress();
+      if (state.activeView === 'edit') renderEditTab();
+      if (state.activeView === 'notes') renderNotes();
+    }
+
+    function renderComboPills() {
+      const container = document.getElementById('combo-pills');
+      const ids = getComboIds();
+      if (!state.combos[state.selectedCombo] && ids.length > 0) {
+        state.selectedCombo = ids[0];
+      }
+      container.innerHTML = ids.map(id => {
+        const combo = state.combos[id];
+        const active = state.selectedCombo === id;
+        const lastSession = state.history.find(h => h.comboId === id);
+        const count = combo.exercises.length;
+        return `
+          <button data-combo="${id}" class="combo-pill-btn flex-1 min-w-[64px] text-left px-2.5 py-1.5 rounded border transition ${
+            active
+              ? 'bg-zinc-100 border-zinc-100 text-black'
+              : 'bg-black border-zinc-800 text-zinc-400 hover:border-zinc-700'
+          }">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-bold truncate">${comboShortLabel(combo)}</span>
+              <span class="text-[10px] mono shrink-0 ${active ? 'text-zinc-700' : 'text-zinc-600'}">${lastSession ? lastSession.date.slice(5) : count + 'ex'}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('.combo-pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedCombo = btn.getAttribute('data-combo');
+          saveState();
+          renderComboPills();
+          renderExercises();
+        });
+      });
+    }
+
+    function renderExercises() {
+      const combo = state.combos[state.selectedCombo];
+      const list = document.getElementById('exercise-list');
+      if (!combo) {
+        list.innerHTML = `<div class="p-4 text-center text-[11px] text-zinc-500">No combo selected.</div>`;
+        document.getElementById('total-count').textContent = '0';
+        return;
+      }
+      document.getElementById('total-count').textContent = combo.exercises.length;
+
+      if (combo.exercises.length === 0) {
+        list.innerHTML = `<div class="p-4 text-center text-[11px] text-zinc-500">No exercises in ${comboShortLabel(combo)}. Add some in the Edit tab.</div>`;
+        updateFilledCount();
+        return;
+      }
+
+      list.innerHTML = combo.exercises.map(ex => {
+        const val = getEffectiveInputValue(ex);
+        const parsed = val.trim() ? parseEntry(val, ex) : null;
+        const badgeHtml = renderStatusBadge(ex, parsed);
+        const prText = ex.pr ? formatSet(ex, ex.pr) : '—';
+        const curText = ex.cur ? formatCurInline(ex, ex.cur) : '';
+
+        return `
+          <div class="px-2.5 py-2 space-y-1">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-xs font-semibold text-zinc-100 truncate">${ex.name}</span>
+              <div class="flex items-center gap-1.5 shrink-0 mono text-[10px]">
+                <span class="text-zinc-400">PR <span class="text-zinc-200 font-semibold">${prText}</span></span>
+                ${curText ? `<span class="text-zinc-500">(${curText})</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                data-ex-input="${ex.id}"
+                value="${val.replace(/"/g, '&quot;')}"
+                placeholder="${ex.type === 'time' ? '95' : (ex.pr ? `${ex.pr.weight} x${ex.pr.reps}` : '40 x8')}"
+                class="ex-input input-min flex-1 rounded px-2.5 py-1.5 text-xs mono font-medium"
+              />
+              <div data-status="${ex.id}" class="w-16 text-right shrink-0">${badgeHtml}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateFilledCount();
+
+      list.querySelectorAll('.ex-input').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const id = e.target.getAttribute('data-ex-input');
+          state.draftInputs[id] = e.target.value;
+          saveState();
+          const ex = combo.exercises.find(x => x.id === id);
+          const badgeEl = list.querySelector(`[data-status="${id}"]`);
+          const parsed = e.target.value.trim() ? parseEntry(e.target.value, ex) : null;
+          badgeEl.innerHTML = renderStatusBadge(ex, parsed);
+          updateFilledCount();
+        });
+      });
+    }
+
+    function updateFilledCount() {
+      const combo = state.combos[state.selectedCombo];
+      const summaryEl = document.getElementById('workout-live-summary');
+      if (!combo) {
+        document.getElementById('filled-count').textContent = '0';
+        if (summaryEl) summaryEl.innerHTML = '';
+        return;
+      }
+      let count = 0, prHits = 0, upHits = 0, downHits = 0, eqHits = 0;
+      combo.exercises.forEach(ex => {
+        const val = getEffectiveInputValue(ex).trim();
+        const parsed = val ? parseEntry(val, ex) : null;
+        if (parsed && !parsed.error) {
+          count++;
+          const evalRes = evaluateAgainstPR(ex, parsed);
+          if (evalRes === 'pr') {
+            prHits++;
+          } else {
+            const lastBaseline = ex.cur || ex.pr;
+            const cmp = lastBaseline ? compareSets(ex.type, parsed, lastBaseline) : 0;
+            if (cmp > 0) upHits++;
+            else if (cmp < 0) downHits++;
+            else eqHits++;
+          }
+        }
+      });
+      document.getElementById('filled-count').textContent = count;
+      if (summaryEl) {
+        const parts = [];
+        if (prHits > 0) parts.push(`<span class="text-emerald-400 font-semibold">${prHits} PR</span>`);
+        if (upHits > 0) parts.push(`<span class="text-sky-400 font-semibold">${upHits} ↑</span>`);
+        if (downHits > 0) parts.push(`<span class="text-rose-400 font-semibold">${downHits} ↓</span>`);
+        if (eqHits > 0) parts.push(`<span class="text-white">${eqHits} =</span>`);
+        summaryEl.innerHTML = parts.length > 0 ? parts.join(' ') : '<span class="text-zinc-500">No entries</span>';
+      }
+    }
+
+    function commitSaveWorkout(combo, dateVal, entries) {
+      let prCount = 0;
+      const loggedItems = entries.map(({ ex, parsed }) => {
+        const prevBaseline = ex.cur || ex.pr;
+        const cmpPrev = prevBaseline ? compareSets(ex.type, parsed, prevBaseline) : 0;
+        const outcome = evaluateAgainstPR(ex, parsed);
+        let trend = cmpPrev > 0 ? 'up' : (cmpPrev < 0 ? 'down' : 'eq');
+        if (outcome === 'pr') {
+          trend = 'pr';
+          prCount++;
+          if (ex.type === 'time') ex.pr = { seconds: parsed.seconds, qCount: parsed.qCount };
+          else ex.pr = { weight: parsed.weight, reps: parsed.reps, qCount: parsed.qCount };
+          ex.cur = null;
+        } else if (outcome === 'matched') {
+          ex.cur = null;
+        } else {
+          if (ex.type === 'time') ex.cur = { seconds: parsed.seconds, qCount: parsed.qCount };
+          else ex.cur = { weight: parsed.weight, reps: parsed.reps, qCount: parsed.qCount };
+        }
+
+        return {
+          exerciseId: ex.id,
+          exerciseName: ex.name,
+          type: ex.type,
+          set: parsed,
+          outcome,
+          trend
+        };
+      });
+
+      const session = {
+        id: 'ws_' + Date.now(),
+        date: dateVal,
+        timestamp: new Date().toISOString(),
+        comboId: combo.id,
+        comboName: combo.name,
+        items: loggedItems
+      };
+
+      state.history.unshift(session);
+      combo.exercises.forEach(ex => {
+        delete state.draftInputs[ex.id];
+      });
+
+      const nextCombo = pickOldestCombo();
+      if (nextCombo) state.selectedCombo = nextCombo;
+      state.progressCombo = pickDefaultProgressCombo();
+
+      saveState();
+      renderComboPills();
+      renderExercises();
+      showToast(prCount > 0 ? `Saved ${comboShortLabel(combo)} (${prCount} PR)` : `Saved ${comboShortLabel(combo)}`, prCount > 0 ? 'pr' : 'success');
+    }
+
+    function handleSaveWorkout() {
+      const combo = state.combos[state.selectedCombo];
+      if (!combo) return;
+      const dateVal = document.getElementById('workout-date').value || todayISO();
+      const entries = [];
+      const errors = [];
+
+      combo.exercises.forEach(ex => {
+        const raw = getEffectiveInputValue(ex).trim();
+        if (!raw) return;
+        const parsed = parseEntry(raw, ex);
+        if (parsed.error) {
+          errors.push(`${ex.name}: ${parsed.error}`);
+        } else {
+          entries.push({ ex, parsed });
+        }
+      });
+
+      if (errors.length > 0) {
+        showToast(errors[0], 'error');
+        return;
+      }
+      if (entries.length === 0) {
+        showToast('Enter at least 1 exercise', 'error');
+        return;
+      }
+
+      const existingSameDate = state.history.find(h => h.date === dateVal);
+      if (existingSameDate) {
+        openConfirm(
+          'Same Date Already Logged',
+          `You already saved a ${existingSameDate.comboName || existingSameDate.comboId} workout on ${dateVal}. Save another ${comboShortLabel(combo)} workout on this date?`,
+          () => commitSaveWorkout(combo, dateVal, entries),
+          'Save Anyway',
+          false
+        );
+        return;
+      }
+
+      commitSaveWorkout(combo, dateVal, entries);
+    }
+
+    function resolveItemTrend(sessionIdx, item) {
+      if (item.outcome === 'pr') return 'pr';
+      for (let j = sessionIdx + 1; j < state.history.length; j++) {
+        const older = state.history[j].items.find(x => x.exerciseId === item.exerciseId);
+        if (older) {
+          const cmp = compareSets(item.type, item.set, older.set);
+          if (cmp > 0) return 'up';
+          if (cmp < 0) return 'down';
+          return 'eq';
+        }
+      }
+      if (item.trend === '=pr' || item.trend === '=cur') return 'eq';
+      return item.trend || 'eq';
+    }
+
+    function renderHistory() {
+      const filtersEl = document.getElementById('history-filters');
+      const comboIds = getComboIds();
+      filtersEl.innerHTML = ['ALL', ...comboIds].map(f => {
+        const active = f === state.historyFilter;
+        const label = f === 'ALL' ? 'All' : comboShortLabel(state.combos[f]);
+        return `<button data-filter="${f}" class="hist-filter-btn px-2 py-0.5 rounded text-[11px] ${
+          active ? 'font-semibold bg-zinc-100 text-black' : 'font-medium bg-zinc-900 text-zinc-400 border border-zinc-800'
+        }">${label}</button>`;
+      }).join('');
+
+      filtersEl.querySelectorAll('.hist-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.historyFilter = btn.getAttribute('data-filter');
+          saveState();
+          renderHistory();
+        });
+      });
+
+      const toggleChk = document.getElementById('history-collapse-toggle');
+      if (toggleChk) {
+        toggleChk.checked = !!state.historyCollapsed;
+      }
+
+      const list = document.getElementById('history-list');
+      const filtered = state.historyFilter === 'ALL'
+        ? state.history
+        : state.history.filter(h => h.comboId === state.historyFilter);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="panel rounded-lg p-6 text-center space-y-1">
+            <p class="text-xs font-medium text-zinc-300">No workouts logged yet</p>
+            <p class="text-[11px] text-zinc-500">Save a session in Workout to build history.</p>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = filtered.map(session => {
+        const fullIdx = state.history.indexOf(session);
+        let prHits = 0, upHits = 0, downHits = 0, eqHits = 0;
+        const itemRows = session.items.map(item => {
+          const t = resolveItemTrend(fullIdx, item);
+          if (t === 'pr') prHits++;
+          else if (t === 'up') upHits++;
+          else if (t === 'down') downHits++;
+          else eqHits++;
+
+          const val = item.type === 'time' ? `${item.set.seconds}s${qSuffix(item.set)}` : `${item.set.weight}×${item.set.reps}${qSuffix(item.set)}`;
+          const badge = t === 'pr'
+            ? '<span class="text-emerald-400 font-semibold">PR</span>'
+            : t === 'up'
+            ? '<span class="text-sky-400 font-semibold">↑</span>'
+            : t === 'down'
+            ? '<span class="text-rose-400 font-semibold">↓</span>'
+            : '<span class="text-white">=</span>';
+          return `
+            <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-black border border-zinc-900 text-[11px]">
+              <span class="text-zinc-400 truncate">${item.exerciseName}</span>
+              <span class="mono shrink-0 text-zinc-200">${val} <span class="text-[10px] ml-0.5">${badge}</span></span>
+            </div>
+          `;
+        }).join('');
+
+        const summaryParts = [];
+        if (prHits > 0) summaryParts.push(`<span class="text-emerald-400 font-semibold">${prHits} PR</span>`);
+        if (upHits > 0) summaryParts.push(`<span class="text-sky-400 font-semibold">${upHits} ↑</span>`);
+        if (downHits > 0) summaryParts.push(`<span class="text-rose-400 font-semibold">${downHits} ↓</span>`);
+        if (eqHits > 0) summaryParts.push(`<span class="text-white">${eqHits} =</span>`);
+        const summaryHtml = summaryParts.length > 0 ? summaryParts.join(' ') : `<span class="text-zinc-500">${session.items.length} ex</span>`;
+        const isCollapsed = typeof session._collapsed === 'boolean' ? session._collapsed : state.historyCollapsed;
+        const cLabel = state.combos[session.comboId] ? comboShortLabel(state.combos[session.comboId]) : session.comboId;
+
+        return `
+          <div class="panel rounded-lg p-2.5 space-y-2">
+            <div data-toggle-session="${session.id}" class="session-header flex items-center justify-between gap-2 cursor-pointer select-none">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 rounded bg-zinc-800 text-white mono text-[11px] font-bold shrink-0">${cLabel}</span>
+                <span class="text-xs font-semibold text-zinc-200 mono shrink-0">${session.date}</span>
+                <span class="text-[10px] mono truncate">${summaryHtml}</span>
+              </div>
+              <button data-del-session="${session.id}" class="del-session-btn p-1 rounded text-zinc-600 hover:text-rose-400 transition shrink-0" title="Delete session">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+            <div class="history-items grid grid-cols-1 sm:grid-cols-2 gap-1 pt-1.5 border-t border-zinc-800/80 ${isCollapsed ? 'hidden' : ''}">
+              ${itemRows}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.session-header').forEach(hdr => {
+        hdr.addEventListener('click', (e) => {
+          if (e.target.closest('.del-session-btn')) return;
+          const sid = hdr.getAttribute('data-toggle-session');
+          const sObj = state.history.find(h => h.id === sid);
+          if (sObj) {
+            const cur = typeof sObj._collapsed === 'boolean' ? sObj._collapsed : state.historyCollapsed;
+            sObj._collapsed = !cur;
+            const itemsEl = hdr.parentElement.querySelector('.history-items');
+            if (itemsEl) itemsEl.classList.toggle('hidden', sObj._collapsed);
+          }
+        });
+      });
+
+      list.querySelectorAll('.del-session-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const sid = btn.getAttribute('data-del-session');
+          openConfirm('Delete Workout', 'Remove this session from history? PR and current values will recalculate from remaining history.', () => {
+            state.history = state.history.filter(h => h.id !== sid);
+            recalculateAllFromHistory();
+            saveState();
+            renderHistory();
+            renderComboPills();
+            renderExercises();
+            showToast('Session removed & PRs updated', 'info');
+          }, 'Delete', true);
+        });
+      });
+    }
+
+    function getAllExerciseSessions(ex) {
+      const list = [];
+      for (let i = state.history.length - 1; i >= 0; i--) {
+        const s = state.history[i];
+        const found = s.items.find(item => item.exerciseId === ex.id);
+        if (found) {
+          list.push({ date: s.date, shortDate: s.date.slice(5), ...found });
+        }
+      }
+      return list;
+    }
+
+    function buildChartDataFromSlice(ex, sliced, allSessions) {
+      const candidateSets = sliced.length > 0
+        ? sliced.map(s => s.set)
+        : [ex.pr, ex.cur].filter(Boolean);
+      const scaleObj = buildOrdinalScale(ex, candidateSets);
+
+      let labels = [];
+      let dataPoints = [];
+      let rawLabels = [];
+      let pointColors = [];
+
+      if (sliced.length > 0) {
+        const firstIdxInAll = allSessions.indexOf(sliced[0]);
+        sliced.forEach((s, i) => {
+          labels.push(s.shortDate);
+          dataPoints.push(progressionScore(ex, s.set, scaleObj));
+          rawLabels.push(formatCompactSet(ex, s.set));
+          const prev = i > 0
+            ? sliced[i - 1].set
+            : (firstIdxInAll > 0 ? allSessions[firstIdxInAll - 1].set : null);
+          const weightDiff = prev && ex.type === 'weight' && s.set.weight !== prev.weight;
+          pointColors.push(weightDiff ? '#22c55e' : (s.outcome === 'pr' ? '#ffffff' : '#a1a1aa'));
+        });
+      } else if (ex.pr) {
+        if (ex.cur) {
+          const weightDiff = ex.type === 'weight' && ex.cur.weight !== ex.pr.weight;
+          labels = ['PR', 'cur'];
+          dataPoints = [progressionScore(ex, ex.pr, scaleObj), progressionScore(ex, ex.cur, scaleObj)];
+          rawLabels = [formatCompactSet(ex, ex.pr), formatCompactSet(ex, ex.cur)];
+          pointColors = ['#ffffff', weightDiff ? '#22c55e' : '#71717a'];
+        } else {
+          labels = ['PR'];
+          dataPoints = [progressionScore(ex, ex.pr, scaleObj)];
+          rawLabels = [formatCompactSet(ex, ex.pr)];
+          pointColors = ['#ffffff'];
+        }
+      } else {
+        labels = ['—'];
+        dataPoints = [0];
+        rawLabels = ['—'];
+        pointColors = ['#52525b'];
+      }
+      return { labels, dataPoints, rawLabels, pointColors, scaleObj };
+    }
+
+    function renderProgress() {
+      const smallSel = document.getElementById('small-chart-limit');
+      smallSel.value = String(state.smallChartLimit || 8);
+
+      const comboIds = getComboIds();
+      if (state.progressCombo !== 'ALL' && !state.combos[state.progressCombo] && comboIds.length > 0) {
+        state.progressCombo = comboIds[0];
+      }
+
+      const pillsEl = document.getElementById('progress-combo-pills');
+      pillsEl.innerHTML = ['ALL', ...comboIds].map(cid => {
+        const active = state.progressCombo === cid;
+        const label = cid === 'ALL' ? 'All' : comboShortLabel(state.combos[cid]);
+        return `<button data-pcombo="${cid}" class="pcombo-btn px-2 py-0.5 rounded text-[11px] font-bold transition ${
+          active ? 'bg-zinc-100 text-black' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+        }">${label}</button>`;
+      }).join('');
+
+      pillsEl.querySelectorAll('.pcombo-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.progressCombo = btn.getAttribute('data-pcombo');
+          saveState();
+          renderProgress();
+        });
+      });
+
+      progressCharts.forEach(c => c.destroy());
+      progressCharts = [];
+
+      const grid = document.getElementById('progress-charts-grid');
+      const targetCombos = state.progressCombo === 'ALL'
+        ? comboIds.map(id => state.combos[id])
+        : [state.combos[state.progressCombo]].filter(Boolean);
+
+      const hasAnyEx = targetCombos.some(c => c.exercises.length > 0);
+      if (!hasAnyEx) {
+        grid.innerHTML = `<div class="col-span-2 panel rounded-lg p-4 text-center text-[11px] text-zinc-500">No exercises in this combo.</div>`;
+        return;
+      }
+
+      const showSubheaders = state.progressCombo === 'ALL';
+      const htmlParts = [];
+      const chartTasks = [];
+
+      targetCombos.forEach(combo => {
+        if (combo.exercises.length === 0) return;
+        if (showSubheaders) {
+          htmlParts.push(`<div class="col-span-2 text-[11px] font-bold text-zinc-300 px-0.5 pt-1.5 first:pt-0">${combo.name}</div>`);
+        }
+        combo.exercises.forEach((ex, idx) => {
+          const canvasId = `mini-chart-${combo.id}-${idx}`;
+          const prLabel = ex.pr ? formatSet(ex, ex.pr) : '—';
+          const curLabel = ex.cur ? `/${ex.type === 'time' ? ex.cur.seconds + 's' + qSuffix(ex.cur) : ex.cur.weight + '×' + ex.cur.reps + qSuffix(ex.cur)}` : '';
+          htmlParts.push(`
+            <div data-expand-ex="${ex.id}" class="expand-card panel rounded-lg p-1.5 flex flex-col justify-between cursor-pointer hover:border-zinc-600 transition">
+              <div class="flex items-baseline justify-between gap-1 px-0.5 mb-1">
+                <span class="text-[10px] font-semibold text-zinc-200 truncate">${ex.name}</span>
+                <span class="text-[9px] mono text-zinc-400 shrink-0">${prLabel}${curLabel}</span>
+              </div>
+              <div class="relative h-[126px] w-full">
+                <canvas id="${canvasId}"></canvas>
+              </div>
+            </div>
+          `);
+          chartTasks.push({ ex, canvasId });
+        });
+      });
+
+      grid.innerHTML = htmlParts.join('');
+
+      const limit = parseInt(state.smallChartLimit || 8, 10);
+
+      chartTasks.forEach(({ ex, canvasId }) => {
+        const allSessions = getAllExerciseSessions(ex);
+        const sliced = allSessions.slice(-limit);
+        const { labels, dataPoints, rawLabels, pointColors, scaleObj } = buildChartDataFromSlice(ex, sliced, allSessions);
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const chart = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [{
+              data: dataPoints,
+              borderColor: '#d4d4d8',
+              backgroundColor: 'rgba(228, 228, 231, 0.06)',
+              borderWidth: 1.5,
+              pointBackgroundColor: pointColors,
+              pointBorderColor: pointColors,
+              pointRadius: 2.5,
+              fill: true,
+              tension: 0.15
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                displayColors: false,
+                bodyFont: { size: 10 },
+                titleFont: { size: 10 },
+                callbacks: {
+                  label: (ctx) => rawLabels[ctx.dataIndex] || ''
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: '#141417' },
+                ticks: { color: '#71717a', font: { size: 8 }, maxTicksLimit: 4, maxRotation: 0 }
+              },
+              y: {
+                grid: { color: '#141417' },
+                afterBuildTicks: (axis) => applyAlignedYTicks(axis, ex, dataPoints, scaleObj, 4),
+                ticks: {
+                  color: '#71717a',
+                  font: { size: 8 },
+                  callback: (val) => formatYTick(ex, val, scaleObj)
+                }
+              }
+            }
+          }
+        });
+        progressCharts.push(chart);
+      });
+
+      grid.querySelectorAll('.expand-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const exId = card.getAttribute('data-expand-ex');
+          openExpandedChart(exId);
+        });
+      });
+    }
+
+    function openExpandedChart(exId) {
+      expandedExerciseId = exId;
+      expandedPanOffset = 0;
+      document.getElementById('expand-modal').classList.remove('hidden');
+      renderExpandedChart();
+    }
+
+    function getExpandedWindowMeta() {
+      let targetEx = null;
+      for (const cid of getComboIds()) {
+        const found = state.combos[cid].exercises.find(e => e.id === expandedExerciseId);
+        if (found) { targetEx = found; break; }
+      }
+      if (!targetEx) return null;
+      const allSessions = getAllExerciseSessions(targetEx);
+      const winSize = parseInt(state.expandedChartLimit || 15, 10);
+      const maxOffset = Math.max(0, allSessions.length - winSize);
+      if (expandedPanOffset > maxOffset) expandedPanOffset = maxOffset;
+      if (expandedPanOffset < 0) expandedPanOffset = 0;
+      const endIdx = allSessions.length - expandedPanOffset;
+      const startIdx = Math.max(0, endIdx - winSize);
+      const sliced = allSessions.slice(startIdx, endIdx);
+      return { targetEx, allSessions, winSize, maxOffset, startIdx, endIdx, sliced };
+    }
+
+    function renderExpandedChart() {
+      const meta = getExpandedWindowMeta();
+      if (!meta) return;
+      const { targetEx, allSessions, winSize, maxOffset, startIdx, endIdx, sliced } = meta;
+
+      const expSel = document.getElementById('expanded-chart-limit');
+      expSel.value = String(winSize);
+
+      document.getElementById('expand-title').textContent = targetEx.name;
+      const prTxt = targetEx.pr ? `PR: ${formatSet(targetEx, targetEx.pr)}` : 'PR: —';
+      const curTxt = targetEx.cur ? ` • ${formatCurInline(targetEx, targetEx.cur)}` : '';
+      document.getElementById('expand-subtitle').textContent = `${prTxt}${curTxt}`;
+
+      const infoEl = document.getElementById('expand-window-info');
+      if (allSessions.length === 0) {
+        infoEl.textContent = 'Baseline PR / cur';
+      } else {
+        infoEl.textContent = `${startIdx + 1}–${endIdx} of ${allSessions.length} (swipe chart)`;
+      }
+
+      document.getElementById('pan-older-btn').disabled = expandedPanOffset >= maxOffset;
+      document.getElementById('pan-newer-btn').disabled = expandedPanOffset <= 0;
+      document.getElementById('pan-latest-btn').disabled = expandedPanOffset <= 0;
+
+      const { labels, dataPoints, rawLabels, pointColors, scaleObj } = buildChartDataFromSlice(targetEx, sliced, allSessions);
+
+      if (expandedChartInstance) expandedChartInstance.destroy();
+      const ctx = document.getElementById('expanded-chart-canvas').getContext('2d');
+      expandedChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: dataPoints,
+            borderColor: '#fafafa',
+            backgroundColor: 'rgba(250, 250, 250, 0.08)',
+            borderWidth: 2,
+            pointBackgroundColor: pointColors,
+            pointBorderColor: pointColors,
+            pointRadius: winSize > 25 ? 2.5 : 3.5,
+            fill: true,
+            tension: 0.15
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          layout: { padding: { top: 8, right: 8, bottom: 2 } },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              displayColors: false,
+              callbacks: {
+                label: (c) => rawLabels[c.dataIndex] || ''
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { color: '#18181b' },
+              ticks: { color: '#a1a1aa', font: { size: 9 }, maxRotation: 0, maxTicksLimit: 8 }
+            },
+            y: {
+              grid: { color: '#18181b' },
+              afterBuildTicks: (axis) => applyAlignedYTicks(axis, targetEx, dataPoints, scaleObj, 6),
+              ticks: {
+                color: '#a1a1aa',
+                font: { size: 10 },
+                callback: (val) => formatYTick(targetEx, val, scaleObj)
+              }
+            }
+          }
+        }
+      });
+
+      const listEl = document.getElementById('expand-log-list');
+      if (sliced.length === 0) {
+        listEl.innerHTML = `<p class="text-[11px] text-zinc-500 px-1">No logged sessions yet. Showing baseline PR/cur.</p>`;
+      } else {
+        listEl.innerHTML = sliced.slice().reverse().map(s => `
+          <div class="flex items-center justify-between px-2.5 py-1 rounded bg-black border border-zinc-900 text-[11px] mono">
+            <span class="text-zinc-500">${s.date}</span>
+            <span class="text-zinc-200 font-semibold">${formatSet(targetEx, s.set)}</span>
+          </div>
+        `).join('');
+      }
+      lucide.createIcons();
+    }
+
+    (function setupExpandedPan() {
+      const panEl = document.getElementById('expanded-chart-pan');
+      let startX = null;
+      let startOffset = 0;
+
+      panEl.addEventListener('pointerdown', (e) => {
+        startX = e.clientX;
+        startOffset = expandedPanOffset;
+        panEl.setPointerCapture(e.pointerId);
+      });
+
+      panEl.addEventListener('pointermove', (e) => {
+        if (startX === null) return;
+        const meta = getExpandedWindowMeta();
+        if (!meta || meta.maxOffset <= 0) return;
+        const dx = e.clientX - startX;
+        const pxPerStep = Math.max(12, panEl.clientWidth / Math.max(meta.winSize, 3));
+        const deltaRecords = Math.round(dx / pxPerStep);
+        const nextOffset = Math.max(0, Math.min(meta.maxOffset, startOffset + deltaRecords));
+        if (nextOffset !== expandedPanOffset) {
+          expandedPanOffset = nextOffset;
+          renderExpandedChart();
+        }
+      });
+
+      const endPan = () => { startX = null; };
+      panEl.addEventListener('pointerup', endPan);
+      panEl.addEventListener('pointercancel', endPan);
+
+      panEl.addEventListener('wheel', (e) => {
+        const meta = getExpandedWindowMeta();
+        if (!meta || meta.maxOffset <= 0) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (delta === 0) return;
+        e.preventDefault();
+        const step = delta < 0 ? 1 : -1;
+        const nextOffset = Math.max(0, Math.min(meta.maxOffset, expandedPanOffset + step));
+        if (nextOffset !== expandedPanOffset) {
+          expandedPanOffset = nextOffset;
+          renderExpandedChart();
+        }
+      }, { passive: false });
+    })();
+
+    // EDIT TAB: All combos at once, rename combo, add/delete combo, drag workouts across combos
+    function findExerciseLocation(exId) {
+      for (const cid of getComboIds()) {
+        const idx = state.combos[cid].exercises.findIndex(e => e.id === exId);
+        if (idx !== -1) return { comboId: cid, index: idx };
+      }
+      return null;
+    }
+
+    function renderEditTab() {
+      const container = document.getElementById('edit-combos-container');
+      const comboIds = getComboIds();
+
+      container.innerHTML = comboIds.map(cid => {
+        const combo = state.combos[cid];
+        const canDeleteCombo = comboIds.length > 1;
+        const rowsHtml = combo.exercises.length === 0
+          ? `<div class="empty-drop-hint px-3 py-2.5 text-[11px] text-zinc-600 text-center">Drop workout here or add below</div>`
+          : combo.exercises.map(ex => `
+            <div data-row-id="${ex.id}" class="edit-row px-2 py-1.5 flex items-center gap-2 bg-[#09090b] transition-colors">
+              <div class="drag-handle px-2.5 py-2 -ml-1 text-zinc-400 hover:text-zinc-200 cursor-grab active:cursor-grabbing shrink-0" title="Drag to reorder or move across combos">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></svg>
+              </div>
+              <input
+                type="text"
+                data-rename-ex="${ex.id}"
+                value="${ex.name.replace(/"/g, '&quot;')}"
+                class="rename-ex-input input-min flex-1 rounded px-2 py-1 text-xs font-medium min-w-0"
+              />
+              <span class="text-[10px] mono text-zinc-500 shrink-0 px-1">${ex.type === 'time' ? 'sec' : 'kg×r'}</span>
+              <button data-del-ex="${ex.id}" class="del-ex-btn p-1 rounded text-zinc-600 hover:text-rose-400 shrink-0 transition" title="Delete workout">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+              </button>
+            </div>
+          `).join('');
+
+        return `
+          <div class="panel rounded-lg overflow-hidden">
+            <div class="px-2.5 py-2 bg-zinc-950 border-b border-zinc-800 flex items-center gap-2">
+              <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                <input
+                  type="text"
+                  data-rename-combo="${cid}"
+                  value="${comboShortLabel(combo).replace(/"/g, '&quot;')}"
+                  class="rename-combo-input input-min w-24 rounded px-2 py-1 text-xs font-bold text-white"
+                />
+                <span class="text-xs text-zinc-500 shrink-0">combination</span>
+              </div>
+              <span class="text-[10px] mono text-zinc-500 shrink-0">${combo.exercises.length} ex</span>
+              ${canDeleteCombo ? `
+                <button data-del-combo="${cid}" class="del-combo-btn p-1 rounded text-zinc-600 hover:text-rose-400 shrink-0 transition" title="Delete combo">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                </button>
+              ` : ''}
+            </div>
+            <div data-combo-dropzone="${cid}" class="combo-dropzone divide-y divide-zinc-800/80 min-h-[36px]">
+              ${rowsHtml}
+            </div>
+            <div class="p-1.5 border-t border-zinc-800/80 bg-black/50 flex items-center gap-1.5">
+              <input type="text" data-add-name="${cid}" placeholder="Add workout to ${comboShortLabel(combo)}..." class="add-ex-name input-min flex-1 rounded px-2 py-1 text-[11px] min-w-0" />
+              <select data-add-type="${cid}" class="add-ex-type input-min rounded px-1.5 py-1 text-[10px] mono shrink-0">
+                <option value="weight">kg×r</option>
+                <option value="time">sec</option>
+              </select>
+              <button data-add-btn="${cid}" class="add-ex-btn px-2.5 py-1 rounded bg-zinc-100 hover:bg-white text-black text-[11px] font-bold shrink-0 transition">Add</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Cross-combo pointer drag-to-reorder with floating clone + placeholder + auto-scroll
+      let draggingId = null;
+      container.querySelectorAll('.drag-handle').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const row = handle.closest('.edit-row');
+          draggingId = row.getAttribute('data-row-id');
+          const rect = row.getBoundingClientRect();
+          const offsetY = e.clientY - rect.top;
+
+          // Create floating clone that follows finger smoothly
+          const ghost = row.cloneNode(true);
+          ghost.style.position = 'fixed';
+          ghost.style.left = rect.left + 'px';
+          ghost.style.top = rect.top + 'px';
+          ghost.style.width = rect.width + 'px';
+          ghost.style.zIndex = '60';
+          ghost.style.pointerEvents = 'none';
+          ghost.style.background = '#18181b';
+          ghost.style.border = '1px solid #71717a';
+          ghost.style.borderRadius = '6px';
+          ghost.style.boxShadow = '0 12px 28px rgba(0,0,0,0.85)';
+          ghost.style.transform = 'scale(1.02)';
+          document.body.appendChild(ghost);
+
+          // Style original row as drop placeholder
+          row.style.opacity = '0.25';
+          row.classList.add('bg-zinc-900', 'outline', 'outline-1', 'outline-dashed', 'outline-zinc-500');
+          document.body.style.overflow = 'hidden';
+
+          let scrollRaf = null;
+          let lastClientY = e.clientY;
+
+          const autoScrollStep = () => {
+            if (!draggingId) return;
+            const vh = window.innerHeight;
+            if (lastClientY < 72) window.scrollBy(0, -8);
+            else if (lastClientY > vh - 72) window.scrollBy(0, 8);
+            scrollRaf = requestAnimationFrame(autoScrollStep);
+          };
+          scrollRaf = requestAnimationFrame(autoScrollStep);
+
+          const onMove = (ev) => {
+            if (!draggingId) return;
+            ev.preventDefault();
+            lastClientY = ev.clientY;
+            ghost.style.top = (ev.clientY - offsetY) + 'px';
+
+            const srcLoc = findExerciseLocation(draggingId);
+            if (!srcLoc) return;
+
+            // Find the closest combo card / dropzone vertically (even when finger is in gaps/headers)
+            const dropzones = Array.from(container.querySelectorAll('.combo-dropzone'));
+            let bestDz = null;
+            let bestDist = Infinity;
+            for (const dz of dropzones) {
+              const cardRect = dz.closest('.panel').getBoundingClientRect();
+              if (ev.clientY >= cardRect.top && ev.clientY <= cardRect.bottom) {
+                bestDz = dz;
+                bestDist = 0;
+                break;
+              }
+              const d = ev.clientY < cardRect.top ? cardRect.top - ev.clientY : ev.clientY - cardRect.bottom;
+              if (d < bestDist) {
+                bestDist = d;
+                bestDz = dz;
+              }
+            }
+            if (!bestDz) return;
+
+            const targetCid = bestDz.getAttribute('data-combo-dropzone');
+            const targetArr = state.combos[targetCid].exercises;
+            const rowsInDz = Array.from(bestDz.querySelectorAll('.edit-row')).filter(r => r.getAttribute('data-row-id') !== draggingId);
+
+            const hint = bestDz.querySelector('.empty-drop-hint');
+            if (hint) hint.remove();
+
+            let inserted = false;
+            for (let i = 0; i < rowsInDz.length; i++) {
+              const r = rowsInDz[i];
+              const rRect = r.getBoundingClientRect();
+              const midY = rRect.top + rRect.height / 2;
+              if (ev.clientY < midY) {
+                const [moved] = state.combos[srcLoc.comboId].exercises.splice(srcLoc.index, 1);
+                const targetIdx = targetArr.findIndex(x => x.id === r.getAttribute('data-row-id'));
+                targetArr.splice(targetIdx === -1 ? 0 : targetIdx, 0, moved);
+                bestDz.insertBefore(row, r);
+                inserted = true;
+                break;
+              }
+            }
+            if (!inserted) {
+              const isAlreadyLast = srcLoc.comboId === targetCid && srcLoc.index === targetArr.length - 1;
+              if (!isAlreadyLast) {
+                const [moved] = state.combos[srcLoc.comboId].exercises.splice(srcLoc.index, 1);
+                targetArr.push(moved);
+                bestDz.appendChild(row);
+              }
+            }
+          };
+
+          const onUp = () => {
+            if (!draggingId) return;
+            draggingId = null;
+            if (scrollRaf) cancelAnimationFrame(scrollRaf);
+            if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+            document.body.style.overflow = '';
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            saveState();
+            renderEditTab();
+          };
+
+          window.addEventListener('pointermove', onMove, { passive: false });
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        });
+      });
+
+      container.querySelectorAll('.rename-combo-input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const cid = e.target.getAttribute('data-rename-combo');
+          const shortVal = e.target.value.replace(/\s*combination$/i, '').trim();
+          if (!shortVal) {
+            renderEditTab();
+            return;
+          }
+          state.combos[cid].name = `${shortVal} combination`;
+          saveState();
+          renderEditTab();
+          showToast('Combo renamed', 'success');
+        });
+      });
+
+      container.querySelectorAll('.del-combo-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-del-combo');
+          const combo = state.combos[cid];
+          openConfirm('Delete Combo', `Delete "${combo.name}" and its ${combo.exercises.length} workouts?`, () => {
+            delete state.combos[cid];
+            state.comboOrder = getComboIds().filter(id => id !== cid);
+            if (state.selectedCombo === cid) state.selectedCombo = state.comboOrder[0];
+            if (state.progressCombo === cid) state.progressCombo = state.comboOrder[0];
+            saveState();
+            renderEditTab();
+            showToast('Combo deleted', 'info');
+          }, 'Delete', true);
+        });
+      });
+
+      container.querySelectorAll('.rename-ex-input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const id = e.target.getAttribute('data-rename-ex');
+          const newName = e.target.value.trim();
+          if (!newName) {
+            renderEditTab();
+            return;
+          }
+          const loc = findExerciseLocation(id);
+          if (loc) {
+            state.combos[loc.comboId].exercises[loc.index].name = newName;
+            saveState();
+            showToast('Renamed', 'success');
+          }
+        });
+      });
+
+      container.querySelectorAll('.del-ex-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-ex');
+          const loc = findExerciseLocation(id);
+          if (!loc) return;
+          const ex = state.combos[loc.comboId].exercises[loc.index];
+          openConfirm('Delete Workout', `Remove "${ex.name}" from ${comboShortLabel(state.combos[loc.comboId])}?`, () => {
+            state.combos[loc.comboId].exercises.splice(loc.index, 1);
+            delete state.draftInputs[id];
+            saveState();
+            renderEditTab();
+            showToast('Removed', 'info');
+          }, 'Delete', true);
+        });
+      });
+
+      container.querySelectorAll('.add-ex-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-add-btn');
+          const nameInp = container.querySelector(`[data-add-name="${cid}"]`);
+          const typeSel = container.querySelector(`[data-add-type="${cid}"]`);
+          const name = nameInp.value.trim();
+          if (!name) {
+            showToast('Enter a workout name', 'error');
+            return;
+          }
+          state.combos[cid].exercises.push({
+            id: `${cid.toLowerCase()}_${Date.now()}`,
+            name,
+            type: typeSel.value,
+            basePr: null,
+            baseCur: null,
+            pr: null,
+            cur: null
+          });
+          nameInp.value = '';
+          saveState();
+          renderEditTab();
+          showToast(`Added to ${comboShortLabel(state.combos[cid])}`, 'success');
+        });
+      });
+    }
+
+    function handleAddCombo() {
+      const inp = document.getElementById('new-combo-name');
+      const name = inp.value.trim();
+      if (!name) {
+        showToast('Enter a combo name', 'error');
+        return;
+      }
+      const shortVal = name.replace(/\s*combination$/i, '').trim() || name;
+      const cid = 'C_' + Date.now();
+      state.combos[cid] = {
+        id: cid,
+        name: `${shortVal} combination`,
+        exercises: []
+      };
+      state.comboOrder = [...getComboIds(), cid];
+      inp.value = '';
+      saveState();
+      renderEditTab();
+      showToast(`Added ${name}`, 'success');
+    }
+
+    function buildNoteText() {
+      return getComboIds().map(cid => {
+        const combo = state.combos[cid];
+        const lines = combo.exercises.map(ex => {
+          if (!ex.pr) return `${ex.name} = —`;
+          const base = ex.type === 'time'
+            ? `${ex.pr.seconds}s${qSuffix(ex.pr)}`
+            : `${ex.pr.weight}kg x${ex.pr.reps}${qSuffix(ex.pr)}`;
+          const curPart = ex.cur ? ` (${formatCurInline(ex, ex.cur)})` : '';
+          return `${ex.name} = ${base}${curPart}`;
+        });
+        return `${combo.name}\n${lines.join('\n')}`;
+      }).join('\n\n');
+    }
+
+    function renderNotes() {
+      document.getElementById('note-preview').textContent = buildNoteText();
+    }
+
+    function applyPastedNote(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        showToast('Paste some lines first', 'error');
+        return;
+      }
+
+      let targetComboId = state.selectedCombo;
+      const comboIds = getComboIds();
+      for (const line of lines) {
+        const found = comboIds.find(cid => {
+          const c = state.combos[cid];
+          return line.toLowerCase() === c.name.toLowerCase()
+            || line.toLowerCase().startsWith(comboShortLabel(c).toLowerCase() + ' combination');
+        });
+        if (found) {
+          targetComboId = found;
+          break;
+        }
+      }
+
+      state.selectedCombo = targetComboId;
+      const combo = state.combos[targetComboId];
+      let matchedCount = 0;
+
+      lines.forEach(line => {
+        if (!line.includes('=')) return;
+        const [left, right] = line.split('=').map(s => s.trim());
+        const ex = combo.exercises.find(e => e.name.toLowerCase() === left.toLowerCase())
+          || combo.exercises.find(e => left.toLowerCase().includes(e.name.toLowerCase()) || e.name.toLowerCase().includes(left.toLowerCase()));
+        if (!ex) return;
+
+        const curMatch = right.match(/\(cur\s+([^)]+)\)/i);
+        const valToUse = curMatch ? curMatch[1].trim() : right.replace(/\(.*\)/, '').trim();
+        state.draftInputs[ex.id] = valToUse;
+        matchedCount++;
+      });
+
+      saveState();
+      renderComboPills();
+      renderExercises();
+      document.getElementById('paste-modal').classList.add('hidden');
+      showToast(`Parsed ${matchedCount} into ${comboShortLabel(combo)}`, matchedCount > 0 ? 'success' : 'error');
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeView = btn.getAttribute('data-nav');
+        saveState();
+        renderNav();
+      });
+    });
+
+    document.getElementById('save-workout-btn').addEventListener('click', handleSaveWorkout);
+    document.getElementById('add-combo-btn').addEventListener('click', handleAddCombo);
+
+    document.getElementById('small-chart-limit').addEventListener('change', (e) => {
+      state.smallChartLimit = parseInt(e.target.value, 10);
+      saveState();
+      renderProgress();
+    });
+
+    document.getElementById('expanded-chart-limit').addEventListener('change', (e) => {
+      state.expandedChartLimit = parseInt(e.target.value, 10);
+      expandedPanOffset = 0;
+      saveState();
+      renderExpandedChart();
+    });
+
+    document.getElementById('pan-older-btn').addEventListener('click', () => {
+      const meta = getExpandedWindowMeta();
+      if (!meta) return;
+      expandedPanOffset = Math.min(meta.maxOffset, expandedPanOffset + Math.max(1, Math.floor(meta.winSize / 2)));
+      renderExpandedChart();
+    });
+
+    document.getElementById('pan-newer-btn').addEventListener('click', () => {
+      const meta = getExpandedWindowMeta();
+      if (!meta) return;
+      expandedPanOffset = Math.max(0, expandedPanOffset - Math.max(1, Math.floor(meta.winSize / 2)));
+      renderExpandedChart();
+    });
+
+    document.getElementById('pan-latest-btn').addEventListener('click', () => {
+      expandedPanOffset = 0;
+      renderExpandedChart();
+    });
+
+    document.getElementById('close-expand-btn').addEventListener('click', () => {
+      document.getElementById('expand-modal').classList.add('hidden');
+      expandedExerciseId = null;
+    });
+
+    document.getElementById('clear-inputs-btn').addEventListener('click', () => {
+      const combo = state.combos[state.selectedCombo];
+      if (!combo) return;
+      combo.exercises.forEach(ex => {
+        state.draftInputs[ex.id] = '';
+      });
+      saveState();
+      renderExercises();
+    });
+
+    document.getElementById('match-all-btn').addEventListener('click', () => {
+      const combo = state.combos[state.selectedCombo];
+      if (!combo) return;
+      combo.exercises.forEach(ex => {
+        delete state.draftInputs[ex.id];
+      });
+      saveState();
+      renderExercises();
+      showToast('Reset to cur / PR defaults', 'info');
+    });
+
+    document.getElementById('history-collapse-toggle').addEventListener('change', (e) => {
+      state.historyCollapsed = !!e.target.checked;
+      state.history.forEach(h => { delete h._collapsed; });
+      saveState();
+      document.querySelectorAll('#history-list .history-items').forEach(el => {
+        if (state.historyCollapsed) el.classList.add('hidden');
+        else el.classList.remove('hidden');
+      });
+    });
+
+    document.getElementById('copy-note-btn').addEventListener('click', () => {
+      const txt = buildNoteText();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('Copied', 'success')).catch(() => fallbackCopy(txt));
+      } else {
+        fallbackCopy(txt);
+      }
+    });
+
+    function fallbackCopy(txt) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Copied', 'success');
+      } catch (e) {
+        showToast('Copy failed', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    document.getElementById('export-json-btn').addEventListener('click', async () => {
+      const filename = `workout-logger-backup-${todayISO()}.json`;
+      const jsonStr = JSON.stringify(state, null, 2);
+      if (window.showSaveFilePicker) {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: [{ description: 'JSON Backup', accept: { 'application/json': ['.json'] } }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonStr);
+          await writable.close();
+          showToast('Backup saved', 'success');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup downloaded', 'success');
+    });
+
+    document.getElementById('import-json-input').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(reader.result);
+          if (!imported || !imported.combos) throw new Error('Invalid file');
+          state = imported;
+          recalculateAllFromHistory();
+          saveState();
+          renderNav();
+          showToast('Backup restored', 'success');
+        } catch (err) {
+          showToast('Invalid JSON', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('reset-defaults-btn').addEventListener('click', () => {
+      openConfirm('Reset Data', 'Reset all PRs and history back to your initial F/G/H notes?', () => {
+        state = getDefaultState();
+        saveState();
+        renderNav();
+        showToast('Reset complete', 'info');
+      }, 'Reset', true);
+    });
+
+    document.getElementById('open-paste-btn').addEventListener('click', () => {
+      document.getElementById('paste-modal').classList.remove('hidden');
+    });
+    document.getElementById('close-paste-btn').addEventListener('click', () => {
+      document.getElementById('paste-modal').classList.add('hidden');
+    });
+    document.getElementById('cancel-paste-btn').addEventListener('click', () => {
+      document.getElementById('paste-modal').classList.add('hidden');
+    });
+    document.getElementById('apply-paste-btn').addEventListener('click', () => {
+      applyPastedNote(document.getElementById('paste-textarea').value);
+    });
+
+    document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirm);
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      if (confirmCallback) confirmCallback();
+      closeConfirm();
+    });
+
+    // Init
+    document.getElementById('workout-date').value = todayISO();
+    renderNav();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
