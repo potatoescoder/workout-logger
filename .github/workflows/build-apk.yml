@@ -141,9 +141,16 @@ jobs:
 
           import android.annotation.SuppressLint
           import android.graphics.Color
+          import android.graphics.Typeface
           import android.net.Uri
           import android.os.Bundle
+          import android.view.Gravity
+          import android.view.View
           import android.webkit.*
+          import android.widget.Button
+          import android.widget.FrameLayout
+          import android.widget.LinearLayout
+          import android.widget.TextView
           import androidx.activity.OnBackPressedCallback
           import androidx.activity.result.contract.ActivityResultContracts
           import androidx.appcompat.app.AppCompatActivity
@@ -152,8 +159,13 @@ jobs:
 
           class MainActivity : AppCompatActivity() {
               private lateinit var webView: WebView
+              private lateinit var qrOverlay: LinearLayout
+              private lateinit var qrWebView: WebView
+              private var qrLoaded = false
               private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
               private var pendingExportJson: String? = null
+
+              private val fitPlaceUrl = "https://mypage.fitplace.jp/mypage"
 
               private val openDocumentLauncher = registerForActivityResult(
                   ActivityResultContracts.OpenDocument()
@@ -172,6 +184,8 @@ jobs:
                   }
               }
 
+              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
               @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -181,6 +195,9 @@ jobs:
                       isAppearanceLightStatusBars = false
                       isAppearanceLightNavigationBars = false
                   }
+
+                  val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+
                   webView = WebView(this).apply {
                       setBackgroundColor(Color.BLACK)
                       settings.apply {
@@ -191,13 +208,124 @@ jobs:
                           mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                       }
                   }
-                  setContentView(webView)
+                  root.addView(webView, FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT
+                  ))
+
+                  // FitPlace24 QR Overlay
+                  qrOverlay = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setBackgroundColor(Color.BLACK)
+                      visibility = View.GONE
+                  }
+
+                  val topBar = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setBackgroundColor(Color.BLACK)
+                      setPadding(dp(12), dp(8), dp(12), dp(8))
+                  }
+
+                  val titleView = TextView(this).apply {
+                      text = "FIT PLACE 24"
+                      setTextColor(Color.WHITE)
+                      textSize = 14f
+                      setTypeface(null, Typeface.BOLD)
+                  }
+                  topBar.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+                  val reloadBtn = Button(this).apply {
+                      text = "Reload"
+                      isAllCaps = false
+                      setTextColor(Color.WHITE)
+                      setBackgroundColor(Color.parseColor("#18181B"))
+                      textSize = 12f
+                      setPadding(dp(12), dp(4), dp(12), dp(4))
+                      setOnClickListener {
+                          qrWebView.loadUrl(fitPlaceUrl)
+                      }
+                  }
+                  topBar.addView(reloadBtn, LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                  ))
+
+                  val closeBtn = Button(this).apply {
+                      text = "Close"
+                      isAllCaps = false
+                      setTextColor(Color.WHITE)
+                      setBackgroundColor(Color.parseColor("#27272A"))
+                      textSize = 12f
+                      setPadding(dp(12), dp(4), dp(12), dp(4))
+                      setOnClickListener { qrOverlay.visibility = View.GONE }
+                  }
+                  val closeLp = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                  ).apply { marginStart = dp(8) }
+                  topBar.addView(closeBtn, closeLp)
+
+                  val divider = View(this).apply { setBackgroundColor(Color.parseColor("#27272A")) }
+
+                  qrWebView = WebView(this).apply {
+                      setBackgroundColor(Color.WHITE)
+                      settings.apply {
+                          javaScriptEnabled = true
+                          domStorageEnabled = true
+                          databaseEnabled = true
+                          mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                      }
+                      CookieManager.getInstance().apply {
+                          setAcceptCookie(true)
+                          setAcceptThirdPartyCookies(this@apply, true)
+                      }
+                      webViewClient = object : WebViewClient() {
+                          override fun onPageFinished(view: WebView, url: String?) {
+                              super.onPageFinished(view, url)
+                              CookieManager.getInstance().flush()
+                              if (url != null && url.contains("/mypage")) {
+                                  val autoOpenQr = """
+                                      (function() {
+                                          let tries = 0;
+                                          const timer = setInterval(function() {
+                                              tries++;
+                                              const qrImg = document.querySelector('.m_modal .qr-container img');
+                                              if (qrImg) { clearInterval(timer); return; }
+                                              const btn = document.querySelector('button[data-testid="footer-button-qr"]');
+                                              if (btn) { btn.click(); clearInterval(timer); return; }
+                                              if (tries > 20) clearInterval(timer);
+                                          }, 300);
+                                      })();
+                                  """.trimIndent()
+                                  view.evaluateJavascript(autoOpenQr, null)
+                              }
+                          }
+                      }
+                      webChromeClient = WebChromeClient()
+                  }
+
+                  qrOverlay.addView(topBar, LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                  ))
+                  qrOverlay.addView(divider, LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+                  ))
+                  qrOverlay.addView(qrWebView, LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                  ))
+
+                  root.addView(qrOverlay, FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT
+                  ))
+                  setContentView(root)
 
                   val assetLoader = WebViewAssetLoader.Builder()
                       .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
                       .build()
 
                   webView.addJavascriptInterface(AndroidExporter(), "AndroidExporter")
+                  webView.addJavascriptInterface(AndroidQR(), "AndroidQR")
+
                   webView.webViewClient = object : WebViewClient() {
                       override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                           assetLoader.shouldInterceptRequest(request.url)
@@ -233,7 +361,14 @@ jobs:
                   }
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() {
-                          if (webView.canGoBack()) webView.goBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                          if (qrOverlay.visibility == View.VISIBLE) {
+                              if (qrWebView.canGoBack()) qrWebView.goBack() else qrOverlay.visibility = View.GONE
+                          } else if (webView.canGoBack()) {
+                              webView.goBack()
+                          } else {
+                              isEnabled = false
+                              onBackPressedDispatcher.onBackPressed()
+                          }
                       }
                   })
                   webView.loadUrl("https://appassets.androidplatform.net/assets/workout-logger.html")
@@ -245,6 +380,19 @@ jobs:
                       runOnUiThread {
                           pendingExportJson = content
                           createDocumentLauncher.launch(filename)
+                      }
+                  }
+              }
+
+              inner class AndroidQR {
+                  @JavascriptInterface
+                  fun open() {
+                      runOnUiThread {
+                          qrOverlay.visibility = View.VISIBLE
+                          if (!qrLoaded) {
+                              qrLoaded = true
+                              qrWebView.loadUrl(fitPlaceUrl)
+                          }
                       }
                   }
               }
